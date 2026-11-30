@@ -33,6 +33,7 @@
   #props { background: #fff; border: 1px solid #ddd5c5; border-radius: 10px; padding: 10px; margin-top: 10px; font-size: 13.5px; }
   #props .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
   #warn { color: #b3261e; font-size: 13px; min-height: 18px; padding: 2px 2px 0; }
+  #aisle { color: #6b6558; font-size: 12.5px; min-height: 16px; padding: 0 2px; }
   .hint { font-size: 12.5px; color: #8a8378; padding: 0 14px 12px; line-height: 1.7; }
 </style>
 <script type="importmap">
@@ -45,7 +46,7 @@
 <body>
 <header>
   <h1>レイアウトプランナー（斜め間取り・3D対応）</h1>
-  <div class="sub">斜め壁のある間取りにも什器を置けるプランナー。2D編集と3D表示に対応。四ツ橋SPACE Aの実図面と案1〜案3を収録。</div>
+  <div class="sub">斜め壁のある間取りにも什器を置けるプランナー。2D編集と3D表示に対応。入口・柱・パーティション・コンセント・配線経路・空間名・人体モデルも配置でき、通路幅チェック付き。四ツ橋SPACE Aの実図面と案1〜案3を収録。</div>
 </header>
 
 <div class="bar">
@@ -81,6 +82,8 @@
   <div class="grp">
     <label><input type="checkbox" id="snapChk" checked> 5cmスナップ</label>
     <button id="labelBtn">ラベル追加</button>
+    <button id="zoneBtn">空間名</button>
+    <button id="routeBtn">配線を描く</button>
     <button id="fitBtn">全体表示</button>
   </div>
 </div>
@@ -95,11 +98,14 @@
     <div id="cvwrap"><canvas id="cv" width="1500" height="1250"></canvas></div>
     <div id="glwrap" style="display:none"></div>
     <div id="warn"></div>
+    <div id="aisle"></div>
     <div id="props">什器を選ぶと、ここで位置・サイズ・角度を直せます。</div>
   </div>
 </main>
 <div class="hint">
-  操作（2D）：什器はドラッグで移動、選んで「回転」で90°回転。操作（3D）：ドラッグで視点を回転、ホイールで拡大縮小、什器をドラッグすると床の上を移動できます。<br>
+  操作（2D）：什器はドラッグで移動、選んで「回転」で90°回転。プロパティで幅・奥行・高さ・位置を数値でも変えられます。操作（3D）：ドラッグで視点を回転、ホイールで拡大縮小、什器をドラッグすると床の上を移動できます。<br>
+  「要素・パーツ」から入口・柱・パーティション・コンセント・デスクトップPC・成人男性モデルを自由に置けます（入口は幅も変更可）。「配線を描く」ではクリックで点を打って配線経路を描き、ダブルクリックかもう一度ボタンで確定します。「空間名」は床に大きく表示される名前です。<br>
+  通路幅の目安は什器同士の隙間から自動で出します（60cm未満：狭すぎる／60〜90cm：余裕を確認／90cm以上：一人通行の目安／120cm以上：すれ違いの目安）。設計検討用の目安で、安全や法令の保証ではありません。<br>
   パターンはこのブラウザに自動保存されます（端末ごとに別保存）。別の端末で開くときは「JSON書き出し」でファイルにして移してください。POP SPACE形式のJSON（案1・案2）も読み込めます。3D表示にはネット接続（Three.jsの読み込み）が必要です。
 </div>
 
@@ -107,16 +113,25 @@
 'use strict';
 /* ---------- 基本データ ---------- */
 const PALETTE = [
-  {kind:'rack',    name:'ラック',       w:120,  d:45,   h:170, color:'#a9b5b6', limit:20, note:'会場備品 W120×H170'},
-  {kind:'shelf',   name:'棚',           w:100,  d:40,   h:120, color:'#a7b6a4', limit:8,  note:'会場備品 ガラス3段'},
-  {kind:'table',   name:'商談テーブル', w:75,   d:75,   h:70,  color:'#d3b995', limit:8,  note:'会場備品 75×75'},
-  {kind:'mirror',  name:'姿見',         w:45,   d:12,   h:150, color:'#cfd8dc', limit:2,  note:'会場備品'},
-  {kind:'chair',   name:'椅子',         w:45,   d:45,   h:82,  color:'#e8e4da', limit:20, note:'会場備品'},
-  {kind:'shelfw',  name:'壁面シェルフ', w:120,  d:40,   h:210, color:'#a7b6a4', limit:null, note:'汎用'},
-  {kind:'cube',    name:'キューブ陳列台', w:60, d:60,   h:50,  color:'#c9b99f', limit:null, note:'汎用'},
-  {kind:'racks',   name:'小物ラック',   w:81.5, d:28.5, h:72,  color:'#b8aba1', limit:null, note:'汎用'},
-  {kind:'counter', name:'カウンター',   w:160,  d:60,   h:95,  color:'#bcae97', limit:null, note:'汎用'},
-  {kind:'register',name:'レジ台',       w:60,   d:60,   h:100, color:'#a5afa3', limit:null, note:'汎用'},
+  {kind:'rack',    name:'ラック',       w:120,  d:45,   h:170, color:'#a9b5b6', limit:20, note:'会場備品 W120×H170', group:'会場備品'},
+  {kind:'shelf',   name:'棚',           w:100,  d:40,   h:120, color:'#a7b6a4', limit:8,  note:'会場備品 ガラス3段', group:'会場備品'},
+  {kind:'table',   name:'商談テーブル', w:75,   d:75,   h:70,  color:'#d3b995', limit:8,  note:'会場備品 75×75', group:'会場備品'},
+  {kind:'mirror',  name:'姿見',         w:45,   d:12,   h:150, color:'#cfd8dc', limit:2,  note:'会場備品', group:'会場備品'},
+  {kind:'chair',   name:'椅子',         w:45,   d:45,   h:82,  color:'#e8e4da', limit:20, note:'会場備品', group:'会場備品'},
+  {kind:'shelfw',  name:'壁面シェルフ', w:60,   d:40,   h:210, color:'#a7b6a4', limit:null, note:'POP SPACE初期寸法', group:'汎用什器'},
+  {kind:'display', name:'陳列テーブル', w:150,  d:60,   h:68,  color:'#d3b995', limit:null, note:'POP SPACE初期寸法', group:'汎用什器'},
+  {kind:'hanger',  name:'ハンガーラック', w:101, d:43,   h:150, color:'#a9b5b6', limit:null, note:'POP SPACE初期寸法', group:'汎用什器'},
+  {kind:'shelfh',  name:'棚付きハンガー', w:80,  d:45,   h:160, color:'#b3c0ae', limit:null, note:'POP SPACE初期寸法', group:'汎用什器'},
+  {kind:'cube',    name:'キューブ陳列台', w:60, d:60,   h:50,  color:'#c9b99f', limit:null, note:'POP SPACE初期寸法', group:'汎用什器'},
+  {kind:'racks',   name:'小物ラック',   w:81.5, d:28.5, h:72,  color:'#b8aba1', limit:null, note:'POP SPACE初期寸法', group:'汎用什器'},
+  {kind:'counter', name:'カウンター',   w:160,  d:60,   h:95,  color:'#bcae97', limit:null, note:'POP SPACE初期寸法', group:'汎用什器'},
+  {kind:'register',name:'レジ台',       w:60,   d:60,   h:100, color:'#a5afa3', limit:null, note:'POP SPACE初期寸法', group:'汎用什器'},
+  {kind:'entrance',name:'入口',         w:200,  d:12,   h:210, color:'#2e7d32', limit:null, note:'自由に配置・幅変更可', group:'要素・パーツ'},
+  {kind:'pillar',  name:'柱',           w:40,   d:40,   h:380, color:'#8d8578', limit:null, note:'自由に配置', group:'要素・パーツ'},
+  {kind:'partition',name:'パーティション', w:90, d:5,    h:180, color:'#d8cfc0', limit:null, note:'移動式', group:'要素・パーツ'},
+  {kind:'outlet',  name:'コンセント',   w:16,   d:8,    h:30,  color:'#e6c229', limit:null, note:'壁際に配置', group:'要素・パーツ'},
+  {kind:'pc',      name:'デスクトップPC', w:60, d:55,   h:110, color:'#9db3c8', limit:null, note:'机＋PCの目安', group:'要素・パーツ'},
+  {kind:'human',   name:'成人男性モデル', w:40,  d:25,   h:170, color:'#c98f5f', limit:null, note:'サイズ感の目安', group:'要素・パーツ'},
 ];
 const palOf = kind => PALETTE.find(p => p.kind === kind);
 
@@ -193,6 +208,14 @@ let viewMode = '2d';
 function load() { try { const s = JSON.parse(localStorage.getItem(LS_KEY)); if (s && s.patterns && s.patterns.length) return s; } catch(e) {} return null; }
 function save() { try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch(e) {} }
 const pat = () => state.patterns.find(p => p.id === state.active) || state.patterns[0];
+function normalizePatterns() {
+  state.patterns.forEach(p => {
+    if (!Array.isArray(p.routes)) p.routes = [];
+    (p.labels || []).forEach(l => { if (!l.style) l.style = 'text'; });
+    (p.fixtures || []).forEach(f => { if (f.h == null) { const pl = palOf(f.kind); f.h = pl ? pl.h : 100; } });
+  });
+}
+normalizePatterns();
 
 function roomPoly(p) {
   if (p.room.type === 'yotsubashi') return YOTSUBASHI_POLY;
@@ -228,7 +251,7 @@ function inPoly(x, y, poly) {
 }
 function problems(p) {
   const poly = roomPoly(p); const out = [];
-  const boxes = p.fixtures.map(f => { const s = foot(f); return {f, x0: f.x - s.w/2, y0: f.y - s.d/2, x1: f.x + s.w/2, y1: f.y + s.d/2}; });
+  const boxes = p.fixtures.filter(f => f.kind !== 'entrance' && f.kind !== 'outlet').map(f => { const s = foot(f); return {f, x0: f.x - s.w/2, y0: f.y - s.d/2, x1: f.x + s.w/2, y1: f.y + s.d/2}; });
   boxes.forEach(b => {
     const corners = [[b.x0,b.y0],[b.x1,b.y0],[b.x0,b.y1],[b.x1,b.y1]];
     if (!corners.every(([x,y]) => inPoly(x, y, poly))) out.push(b.f.id);
@@ -270,19 +293,48 @@ function draw() {
     ctx.fillStyle = '#2e7d32'; ctx.fillRect(X(e.pos - e.width/2), Y(p.room.d)-4, e.width*view.s, 8);
     ctx.font = `bold ${Math.max(12, 15*view.s)}px sans-serif`; ctx.fillText('入口', X(e.pos)-14, Y(p.room.d)-12);
   }
+  // floor labels（空間名）
+  p.labels.filter(l => l.style === 'floor').forEach(l => {
+    ctx.fillStyle = l.color; ctx.globalAlpha = 0.28;
+    ctx.font = `bold ${Math.max(20, 34*view.s)}px sans-serif`; ctx.textAlign = 'center';
+    ctx.fillText(l.text, X(l.x), Y(l.y));
+    ctx.globalAlpha = 1; ctx.textAlign = 'left';
+    if (sel && sel.type === 'label' && sel.id === l.id) { const w = ctx.measureText(l.text).width; ctx.strokeStyle = '#b3541e'; ctx.lineWidth = 1.5; ctx.strokeRect(X(l.x)-w/2-4, Y(l.y)-30*view.s, w+8, 40*view.s); }
+  });
+  // routes（配線経路）
+  const drawRoute = pts => {
+    if (!pts || pts.length < 1) return;
+    ctx.strokeStyle = '#7b1fa2'; ctx.lineWidth = 3; ctx.setLineDash([10, 6]);
+    ctx.beginPath();
+    pts.forEach(([x, y], i) => i ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y)));
+    ctx.stroke(); ctx.setLineDash([]); ctx.lineWidth = 1;
+    ctx.fillStyle = '#7b1fa2';
+    pts.forEach(([x, y]) => { ctx.beginPath(); ctx.arc(X(x), Y(y), 4, 0, 7); ctx.fill(); });
+  };
+  (p.routes || []).forEach(r => drawRoute(r.points));
+  if (routeDraft && routeDraft.length) drawRoute(routeDraft);
   // fixtures
   p.fixtures.forEach(f => {
     const s = foot(f), x0 = f.x - s.w/2, y0 = f.y - s.d/2;
-    ctx.fillStyle = f.color; ctx.fillRect(X(x0), Y(y0), s.w*view.s, s.d*view.s);
-    ctx.strokeStyle = bad.has(f.id) ? '#b3261e' : '#44403a'; ctx.lineWidth = (sel && sel.type === 'fixture' && sel.id === f.id) ? 3.5 : 1.5;
-    if (sel && sel.type === 'fixture' && sel.id === f.id) ctx.strokeStyle = '#b3541e';
-    ctx.strokeRect(X(x0), Y(y0), s.w*view.s, s.d*view.s);
+    const isSelF = sel && sel.type === 'fixture' && sel.id === f.id;
+    if (f.kind === 'human') {
+      ctx.beginPath(); ctx.ellipse(X(f.x), Y(f.y), s.w/2*view.s, s.d/2*view.s, 0, 0, 7);
+      ctx.fillStyle = f.color; ctx.fill();
+      ctx.strokeStyle = isSelF ? '#b3541e' : '#44403a'; ctx.lineWidth = isSelF ? 3.5 : 1.5; ctx.stroke();
+    } else {
+      if (f.kind === 'entrance') ctx.globalAlpha = 0.4;
+      ctx.fillStyle = f.color; ctx.fillRect(X(x0), Y(y0), s.w*view.s, s.d*view.s);
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = bad.has(f.id) ? '#b3261e' : (f.kind === 'entrance' ? '#2e7d32' : '#44403a'); ctx.lineWidth = isSelF ? 3.5 : 1.5;
+      if (isSelF) ctx.strokeStyle = '#b3541e';
+      ctx.strokeRect(X(x0), Y(y0), s.w*view.s, s.d*view.s);
+    }
     ctx.fillStyle = '#26241f'; ctx.font = `${Math.max(10, 12.5*view.s)}px sans-serif`; ctx.textAlign = 'center';
-    if (s.w * view.s > 34 && s.d * view.s > 16) ctx.fillText(f.name, X(f.x), Y(f.y) + 4);
+    if (s.w * view.s > 34 && s.d * view.s > 16) ctx.fillText(f.kind === 'human' ? '人' : f.name, X(f.x), Y(f.y) + 4);
     ctx.textAlign = 'left';
   });
   // labels
-  p.labels.forEach(l => {
+  p.labels.filter(l => l.style !== 'floor').forEach(l => {
     ctx.fillStyle = l.color; ctx.font = `bold ${Math.max(12, 16*view.s)}px sans-serif`;
     ctx.fillText(l.text, X(l.x), Y(l.y));
     if (sel && sel.type === 'label' && sel.id === l.id) { const w = ctx.measureText(l.text).width; ctx.strokeStyle = '#b3541e'; ctx.lineWidth = 1.5; ctx.strokeRect(X(l.x)-3, Y(l.y)-17*view.s, w+6, 22*view.s); }
@@ -296,6 +348,20 @@ function draw() {
     const over = pl.limit && cnt[pl.kind] > pl.limit;
     return `<span class="${over ? 'over' : ''}">${pl.name}：${cnt[pl.kind]}${pl.limit ? ' / ' + pl.limit : ''}${over ? ' 超過' : ''}</span>`;
   }).join('<br>') || '什器はまだありません';
+  // 通路幅チェック（目安）
+  const aisleEl = document.getElementById('aisle');
+  if (aisleEl) {
+    const bs = p.fixtures.filter(f => !['entrance','outlet','human'].includes(f.kind)).map(f => { const s = foot(f); return {name: f.name, x0: f.x - s.w/2, y0: f.y - s.d/2, x1: f.x + s.w/2, y1: f.y + s.d/2}; });
+    const gaps = [];
+    for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) {
+      const a = bs[i], bb = bs[j];
+      if (a.y0 < bb.y1 && bb.y0 < a.y1) { const g = Math.max(a.x0, bb.x0) - Math.min(a.x1, bb.x1); if (g > 0 && g <= 200) gaps.push({g, a: a.name, b: bb.name}); }
+      if (a.x0 < bb.x1 && bb.x0 < a.x1) { const g = Math.max(a.y0, bb.y0) - Math.min(a.y1, bb.y1); if (g > 0 && g <= 200) gaps.push({g, a: a.name, b: bb.name}); }
+    }
+    gaps.sort((m, n) => m.g - n.g);
+    const judge = g => g < 60 ? '狭すぎる' : g < 90 ? '余裕を確認' : g < 120 ? '一人通行の目安' : 'すれ違いの目安';
+    aisleEl.textContent = gaps.length ? '通路幅の目安（狭い順）：' + gaps.slice(0, 3).map(o => `${o.a}〜${o.b} 約${Math.round(o.g)}cm（${judge(o.g)}）`).join('／') : '';
+  }
   if (viewMode === '3d' && window.__sync3D) window.__sync3D();
 }
 
@@ -346,6 +412,36 @@ document.getElementById('labelBtn').addEventListener('click', () => {
   const l = {id: Date.now(), text: t, x: b.w/2 - 40, y: b.d/2, color: '#b3541e'};
   pat().labels.push(l); sel = {type:'label', id: l.id}; save(); draw(); renderProps();
 });
+document.getElementById('zoneBtn').addEventListener('click', () => {
+  const t = prompt('空間名（床に大きく表示）', '売り場');
+  if (!t) return;
+  const b = roomBounds(pat());
+  const l = {id: Date.now(), text: t, x: b.w/2, y: b.d/2, color: '#8a5a2e', style: 'floor'};
+  pat().labels.push(l); sel = {type:'label', id: l.id}; save(); draw(); renderProps();
+});
+
+/* 配線経路の描画モード */
+let routeMode = false, routeDraft = null;
+const routeBtn = document.getElementById('routeBtn');
+function finishRoute() {
+  if (routeDraft) {
+    const pts = routeDraft.filter((pt, i) => i === 0 || pt[0] !== routeDraft[i-1][0] || pt[1] !== routeDraft[i-1][1]);
+    if (pts.length >= 2) {
+      const r = {id: Date.now(), points: pts, color: '#7b1fa2'};
+      pat().routes.push(r); sel = {type:'route', id: r.id}; save();
+    }
+  }
+  routeDraft = null; routeMode = false; routeBtn.classList.remove('primary'); draw(); renderProps();
+}
+routeBtn.addEventListener('click', () => {
+  if (routeMode) { finishRoute(); return; }
+  routeMode = true; routeDraft = []; routeBtn.classList.add('primary'); draw();
+});
+function nearRoute(pt, r) {
+  const d2seg = (px, py, x0, y0, x1, y1) => { const dx = x1-x0, dy = y1-y0, L2 = dx*dx + dy*dy || 1; let t = ((px-x0)*dx + (py-y0)*dy) / L2; t = Math.max(0, Math.min(1, t)); return Math.hypot(px - (x0 + t*dx), py - (y0 + t*dy)); };
+  for (let i = 0; i + 1 < r.points.length; i++) if (d2seg(pt.x, pt.y, r.points[i][0], r.points[i][1], r.points[i+1][0], r.points[i+1][1]) < 12) return true;
+  return false;
+}
 
 /* 2D / 3D 切り替え */
 function setView(mode) {
@@ -363,7 +459,15 @@ document.getElementById('view3dBtn').addEventListener('click', () => setView('3d
 
 /* palette */
 const palList = document.getElementById('palList');
+let lastGroup = '';
 PALETTE.forEach(pl => {
+  if (pl.group && pl.group !== lastGroup) {
+    lastGroup = pl.group;
+    const h = document.createElement('div');
+    h.style.cssText = 'font-size:12px;color:#8a8378;margin:8px 0 4px;';
+    h.textContent = pl.group;
+    palList.appendChild(h);
+  }
   const btn = document.createElement('button');
   btn.className = 'pal';
   btn.innerHTML = `${pl.name} <small>${pl.w}×${pl.d}cm・${pl.note}</small>`;
@@ -395,7 +499,7 @@ impFile.addEventListener('change', () => {
           fixtures: (d.fixtures || []).map((f, i) => ({id: Date.now()+i, kind: 'table', name: f.name, w: f.width, d: f.depth, color: f.color || '#d3b995', x: f.x, y: f.y, rot: f.rotation || 0})), labels: [] };
       } else if (d.fixtures && d.room) { np = d; np.id = 'p' + Date.now(); }
       else throw new Error('形式が違います');
-      state.patterns.push(np); state.active = np.id; sel = null; save(); refreshPatterns();
+      state.patterns.push(np); normalizePatterns(); state.active = np.id; sel = null; save(); refreshPatterns();
     } catch(e) { alert('読み込めませんでした：' + e.message); }
     impFile.value = '';
   });
@@ -410,6 +514,11 @@ function toRoom(ev) {
 let drag = null;
 cv.addEventListener('pointerdown', ev => {
   const pt = toRoom(ev), p = pat();
+  if (routeMode) {
+    const snap = document.getElementById('snapChk').checked ? 5 : 1;
+    routeDraft.push([Math.round(pt.x / snap) * snap, Math.round(pt.y / snap) * snap]);
+    draw(); return;
+  }
   for (let i = p.fixtures.length - 1; i >= 0; i--) {
     const f = p.fixtures[i], s = foot(f);
     if (Math.abs(pt.x - f.x) <= s.w/2 && Math.abs(pt.y - f.y) <= s.d/2) {
@@ -422,8 +531,12 @@ cv.addEventListener('pointerdown', ev => {
       sel = {type:'label', id: l.id}; drag = {dx: pt.x - l.x, dy: pt.y - l.y}; cv.setPointerCapture(ev.pointerId); draw(); renderProps(); return;
     }
   }
+  for (const r of (p.routes || [])) {
+    if (nearRoute(pt, r)) { sel = {type:'route', id: r.id}; draw(); renderProps(); return; }
+  }
   sel = null; drag = null; draw(); renderProps();
 });
+cv.addEventListener('dblclick', () => { if (routeMode) finishRoute(); });
 cv.addEventListener('pointermove', ev => {
   if (!drag || !sel) return;
   const pt = toRoom(ev), p = pat();
@@ -444,11 +557,20 @@ function renderProps() {
     const l = p.labels.find(v => v.id === sel.id); if (!l) { sel = null; return renderProps(); }
     props.innerHTML = `<b>ラベル</b>「${l.text}」
       <div class="row">X <input type="number" id="prX" value="${Math.round(l.x)}"> Y <input type="number" id="prY" value="${Math.round(l.y)}">
+      <button id="prStyle">${l.style === 'floor' ? '通常ラベルに戻す' : '床の空間名にする'}</button>
       <button id="prDel">削除</button></div>`;
     const upd = () => { l.x = parseFloat(document.getElementById('prX').value) || 0; l.y = parseFloat(document.getElementById('prY').value) || 0; save(); draw(); };
     document.getElementById('prX').addEventListener('change', upd);
     document.getElementById('prY').addEventListener('change', upd);
+    document.getElementById('prStyle').addEventListener('click', () => { l.style = l.style === 'floor' ? 'text' : 'floor'; save(); draw(); renderProps(); });
     document.getElementById('prDel').addEventListener('click', () => { p.labels = p.labels.filter(v => v.id !== sel.id); sel = null; save(); draw(); renderProps(); });
+    return;
+  }
+  if (sel.type === 'route') {
+    const r = (p.routes || []).find(v => v.id === sel.id); if (!r) { sel = null; return renderProps(); }
+    props.innerHTML = `<b>配線経路</b>（${r.points.length}点）
+      <div class="row"><button id="prDel">削除</button></div>`;
+    document.getElementById('prDel').addEventListener('click', () => { p.routes = p.routes.filter(v => v.id !== sel.id); sel = null; save(); draw(); renderProps(); });
     return;
   }
   const f = p.fixtures.find(v => v.id === sel.id); if (!f) { sel = null; return renderProps(); }
@@ -577,21 +699,43 @@ function buildScene() {
     const h = f.h ?? (palOf(f.kind) ? palOf(f.kind).h : 100);
     const isSel = sel && sel.type === 'fixture' && sel.id === f.id;
     const mat = new THREE.MeshLambertMaterial({ color: f.color, emissive: isSel ? 0x7a2d08 : 0x000000 });
-    const m = new THREE.Mesh(new THREE.BoxGeometry(f.w, h, f.d), mat);
-    m.position.set(f.x, h / 2, f.y);
+    let geo;
+    if (f.kind === 'human') geo = new THREE.CylinderGeometry(15, 17, h, 20);
+    else if (f.kind === 'entrance') geo = new THREE.BoxGeometry(f.w, 4, Math.max(f.d, 30));
+    else geo = new THREE.BoxGeometry(f.w, h, f.d);
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(f.x, f.kind === 'entrance' ? 2 : h / 2, f.y);
     m.rotation.y = THREE.MathUtils.degToRad(f.rot || 0);
     m.userData.id = f.id;
-    m.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry), new THREE.LineBasicMaterial({ color: bad.has(f.id) ? 0xb3261e : 0x44403a })));
+    if (f.kind !== 'human') m.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry), new THREE.LineBasicMaterial({ color: bad.has(f.id) ? 0xb3261e : 0x44403a })));
     const sp = makeLabel(f.name, '#26241f', 100);
     sp.position.set(0, h / 2 + 24, 0);
     m.add(sp);
     dyn.add(m); meshes.push(m);
   });
+  // routes（配線経路）
+  (p.routes || []).forEach(r => {
+    const pts = r.points.map(([x, y]) => new THREE.Vector3(x, 6, y));
+    dyn.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x7b1fa2 })));
+  });
   // zone labels
   p.labels.forEach(l => {
-    const sp = makeLabel(l.text, l.color, 180);
-    sp.position.set(l.x, 180, l.y);
-    dyn.add(sp);
+    if (l.style === 'floor') {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+      const g = c.getContext('2d');
+      g.font = 'bold 72px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillStyle = l.color; g.globalAlpha = 0.55;
+      g.fillText(l.text, 256, 66);
+      const wpx = Math.max(160, l.text.length * 62);
+      const pl = new THREE.Mesh(new THREE.PlaneGeometry(wpx, wpx / 4), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
+      pl.rotation.x = -Math.PI / 2;
+      pl.position.set(l.x, 3, l.y);
+      dyn.add(pl);
+    } else {
+      const sp = makeLabel(l.text, l.color, 180);
+      sp.position.set(l.x, 180, l.y);
+      dyn.add(sp);
+    }
   });
   if (lastPat !== p.id) {
     lastPat = p.id;
