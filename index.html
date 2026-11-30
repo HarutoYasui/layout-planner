@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>レイアウトプランナー（斜め間取り・3D対応）</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: sans-serif; margin: 0; background: #f5f2ec; color: #26241f; }
+  header { padding: 10px 14px 4px; }
+  h1 { font-size: 19px; margin: 2px 0; }
+  .sub { font-size: 12.5px; color: #8a8378; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 14px; }
+  .bar .grp { display: flex; gap: 6px; align-items: center; background: #fff; border: 1px solid #ddd5c5; border-radius: 10px; padding: 6px 8px; }
+  .bar label { font-size: 12.5px; color: #6b6558; }
+  select, input[type=text], input[type=number] { font-size: 14px; padding: 6px 8px; border: 1px solid #b7ad97; border-radius: 7px; background: #fff; }
+  input[type=number] { width: 76px; }
+  button { font-size: 13.5px; padding: 7px 12px; border-radius: 8px; border: 1px solid #b7ad97; background: #faf8f3; color: #26241f; cursor: pointer; }
+  button.primary { background: #b3541e; border-color: #b3541e; color: #fff; }
+  button:disabled { opacity: .45; cursor: default; }
+  main { display: flex; gap: 10px; padding: 4px 14px 14px; align-items: flex-start; flex-wrap: wrap; }
+  #palette { background: #fff; border: 1px solid #ddd5c5; border-radius: 10px; padding: 10px; width: 208px; }
+  #palette h2 { font-size: 13.5px; margin: 2px 0 8px; color: #6b6558; }
+  .pal { display: block; width: 100%; text-align: left; margin-bottom: 6px; }
+  .pal small { color: #8a8378; }
+  #counts { font-size: 12.5px; line-height: 1.8; margin-top: 8px; border-top: 1px solid #eee5d3; padding-top: 8px; }
+  #counts .over { color: #b3261e; font-weight: bold; }
+  #stage { flex: 1; min-width: 320px; }
+  #cvwrap { background: #fff; border: 1px solid #ddd5c5; border-radius: 10px; padding: 8px; }
+  #cvwrap canvas { width: 100%; height: auto; display: block; touch-action: none; }
+  #glwrap { background: #fff; border: 1px solid #ddd5c5; border-radius: 10px; height: 560px; overflow: hidden; }
+  #glwrap canvas { display: block; }
+  #props { background: #fff; border: 1px solid #ddd5c5; border-radius: 10px; padding: 10px; margin-top: 10px; font-size: 13.5px; }
+  #props .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
+  #warn { color: #b3261e; font-size: 13px; min-height: 18px; padding: 2px 2px 0; }
+  .hint { font-size: 12.5px; color: #8a8378; padding: 0 14px 12px; line-height: 1.7; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<header>
+  <h1>レイアウトプランナー（斜め間取り・3D対応）</h1>
+  <div class="sub">斜め壁のある間取りにも什器を置けるプランナー。2D編集と3D表示に対応。四ツ橋SPACE Aの実図面と案1〜案3を収録。</div>
+</header>
+
+<div class="bar">
+  <div class="grp">
+    <label>パターン</label>
+    <select id="patternSel"></select>
+    <button id="patNew">新規</button>
+    <button id="patRename">名前変更</button>
+    <button id="patDel">削除</button>
+  </div>
+  <div class="grp">
+    <label>表示</label>
+    <button id="view2dBtn" class="primary">2D</button>
+    <button id="view3dBtn">3D</button>
+  </div>
+  <div class="grp">
+    <label>間取り</label>
+    <select id="roomSel">
+      <option value="yotsubashi">四ツ橋SPACE A（実図面・斜め壁）</option>
+      <option value="rect">長方形</option>
+    </select>
+    <span id="rectSize">
+      <input type="number" id="roomW" value="1050" min="100" step="10"> ×
+      <input type="number" id="roomD" value="900" min="100" step="10"> cm
+      <button id="roomApply">反映</button>
+    </span>
+  </div>
+  <div class="grp">
+    <button id="expBtn">JSON書き出し</button>
+    <button id="impBtn">JSON読み込み</button>
+    <input type="file" id="impFile" accept=".json,application/json" style="display:none">
+  </div>
+  <div class="grp">
+    <label><input type="checkbox" id="snapChk" checked> 5cmスナップ</label>
+    <button id="labelBtn">ラベル追加</button>
+    <button id="fitBtn">全体表示</button>
+  </div>
+</div>
+
+<main>
+  <div id="palette">
+    <h2>什器（クリックで追加）</h2>
+    <div id="palList"></div>
+    <div id="counts"></div>
+  </div>
+  <div id="stage">
+    <div id="cvwrap"><canvas id="cv" width="1500" height="1250"></canvas></div>
+    <div id="glwrap" style="display:none"></div>
+    <div id="warn"></div>
+    <div id="props">什器を選ぶと、ここで位置・サイズ・角度を直せます。</div>
+  </div>
+</main>
+<div class="hint">
+  操作（2D）：什器はドラッグで移動、選んで「回転」で90°回転。操作（3D）：ドラッグで視点を回転、ホイールで拡大縮小、什器をドラッグすると床の上を移動できます。<br>
+  パターンはこのブラウザに自動保存されます（端末ごとに別保存）。別の端末で開くときは「JSON書き出し」でファイルにして移してください。POP SPACE形式のJSON（案1・案2）も読み込めます。3D表示にはネット接続（Three.jsの読み込み）が必要です。
+</div>
+
+<script>
+'use strict';
+/* ---------- 基本データ ---------- */
+const PALETTE = [
+  {kind:'rack',    name:'ラック',       w:120,  d:45,   h:170, color:'#a9b5b6', limit:20, note:'会場備品 W120×H170'},
+  {kind:'shelf',   name:'棚',           w:100,  d:40,   h:120, color:'#a7b6a4', limit:8,  note:'会場備品 ガラス3段'},
+  {kind:'table',   name:'商談テーブル', w:75,   d:75,   h:70,  color:'#d3b995', limit:8,  note:'会場備品 75×75'},
+  {kind:'mirror',  name:'姿見',         w:45,   d:12,   h:150, color:'#cfd8dc', limit:2,  note:'会場備品'},
+  {kind:'chair',   name:'椅子',         w:45,   d:45,   h:82,  color:'#e8e4da', limit:20, note:'会場備品'},
+  {kind:'shelfw',  name:'壁面シェルフ', w:120,  d:40,   h:210, color:'#a7b6a4', limit:null, note:'汎用'},
+  {kind:'cube',    name:'キューブ陳列台', w:60, d:60,   h:50,  color:'#c9b99f', limit:null, note:'汎用'},
+  {kind:'racks',   name:'小物ラック',   w:81.5, d:28.5, h:72,  color:'#b8aba1', limit:null, note:'汎用'},
+  {kind:'counter', name:'カウンター',   w:160,  d:60,   h:95,  color:'#bcae97', limit:null, note:'汎用'},
+  {kind:'register',name:'レジ台',       w:60,   d:60,   h:100, color:'#a5afa3', limit:null, note:'汎用'},
+];
+const palOf = kind => PALETTE.find(p => p.kind === kind);
+
+/* 四ツ橋SPACE A 実図面（cm、原点=北西内角、x東・y南） */
+const YOTSUBASHI_POLY = [[0,0],[1052,0],[1052,295],[1487,683],[1487,745],[1064,745],[1064,897],[384,897],[384,1173],[0,1173]];
+const YOTSUBASHI_FIXED = [
+  {t:'pillar', x:557, y:0,   w:90,  d:102},   // 北の柱
+  {t:'pillar', x:0,   y:0,   w:28,  d:102},   // 北西の柱
+  {t:'pillar', x:557, y:795, w:90,  d:102},   // 入口西の柱
+  {t:'pillar', x:900, y:795, w:164, d:102},   // 入口東の柱まわり
+  {t:'curtain', x:1064, y:548, len:349},      // 東ウィングのカーテン（点線）
+  {t:'entrance', x:500, y:897, w:294},        // 入口
+  {t:'counter', x:0, y:965, w:356, d:55, label:'CTカウンター'},
+  {t:'area', x:0, y:897, w:384, d:276, label:'キッチン／バックヤード'},
+  {t:'toilet', x:0, y:1173, w:384, d:190, label:'トイレ（区画外）'},
+];
+let uid = 1;
+const F = (kind, x, y, rot=0, w, d) => {
+  const p = palOf(kind);
+  return {id: uid++, kind, name: p.name, w: w ?? p.w, d: d ?? p.d, h: p.h, color: p.color, x, y, rot};
+};
+const L = (text, x, y, color='#b3541e') => ({id: uid++, text, x, y, color});
+
+function patternAn3() {
+  uid = 1;
+  const fx = [];
+  [110,240,370,500,630,760].forEach(y => fx.push(F('rack', 28, y, 90)));
+  [55,105].forEach(x => fx.push(F('mirror', x, 845)));
+  [200,400,870].forEach(x => fx.push(F('shelf', x, 25)));
+  [200,320,440,560].forEach(y => fx.push(F('shelf', 1025, y, 90)));
+  fx.push(F('shelf', 430, 845));
+  [[292,330],[368,330],[622,330],[698,330],[457,580],[533,580],[900,780],[250,830]].forEach(([x,y]) => fx.push(F('table', x, y)));
+  return { id:'an3', name:'案3 実図面（備品反映）', room:{type:'yotsubashi'},
+    fixtures: fx,
+    labels:[ L('アパレル（ラック×6）',70,150), L('島A',330,275), L('島B',660,275), L('島C',495,525),
+             L('レジ',905,718), L('在庫置き場',1245,615), L('スタッフルーム',190,1085,'#8a5a2e') ] };
+}
+function patternAn2() {
+  uid = 1000;
+  const fx = [];
+  [110,240,370,500,630,760].forEach(y => fx.push(F('rack', 28, y, 90)));
+  [55,105].forEach(x => fx.push(F('mirror', x, 845)));
+  [200,400,870].forEach(x => fx.push(F('shelf', x, 25)));
+  [200,320,440,560].forEach(y => fx.push(F('shelf', 1025, y, 90)));
+  fx.push(F('shelf', 430, 845));
+  [[292,330],[368,330],[622,330],[698,330],[457,580],[533,580],[900,780],[250,830]].forEach(([x,y]) => fx.push(F('table', x, y)));
+  return { id:'an2', name:'案2 備品反映（長方形）', room:{type:'rect', w:1050, d:900, entrance:{pos:645, width:290}},
+    fixtures: fx,
+    labels:[ L('アパレル（ラック×6）',70,150), L('島A',330,275), L('島B',660,275), L('島C',495,525), L('レジ',905,718) ] };
+}
+function patternAn1() {
+  uid = 2000;
+  const fx = [];
+  fx.push(F('cube', 250, 40, 0)); fx.push(F('cube', 330, 40, 0));
+  fx.push(F('shelfw', 700, 25, 0));
+  [150,280,410,540].forEach(y => fx.push(F('rack', 30, y, 90, 101, 43)));
+  fx.push(F('table', 330, 320, 0, 150, 60)); fx.push(F('table', 330, 520, 0, 150, 60));
+  fx.push(F('table', 620, 320, 0, 150, 60)); fx.push(F('table', 620, 520, 0, 150, 60));
+  [200,330].forEach(y => fx.push(F('racks', 990, y, 90)));
+  fx.push(F('racks', 430, 845, 0));
+  fx.push(F('counter', 880, 830, 0)); fx.push(F('register', 760, 830, 0));
+  return { id:'an1', name:'案1 基本形（長方形）', room:{type:'rect', w:1050, d:900, entrance:{pos:645, width:290}},
+    fixtures: fx,
+    labels:[ L('キービジュアル展示',290,95), L('アパレル',70,360), L('レジ',880,775) ] };
+}
+</script>
+<script>
+'use strict';
+/* ---------- 状態 ---------- */
+const LS_KEY = 'layout-planner-v1';
+let state = load() || { patterns:[patternAn3(), patternAn2(), patternAn1()], active:'an3' };
+let sel = null; // {type:'fixture'|'label', id}
+let viewMode = '2d';
+function load() { try { const s = JSON.parse(localStorage.getItem(LS_KEY)); if (s && s.patterns && s.patterns.length) return s; } catch(e) {} return null; }
+function save() { try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch(e) {} }
+const pat = () => state.patterns.find(p => p.id === state.active) || state.patterns[0];
+
+function roomPoly(p) {
+  if (p.room.type === 'yotsubashi') return YOTSUBASHI_POLY;
+  const w = p.room.w || 1050, d = p.room.d || 900;
+  return [[0,0],[w,0],[w,d],[0,d]];
+}
+function roomBounds(p) {
+  const poly = roomPoly(p);
+  let mx = 0, my = 0;
+  poly.forEach(([x,y]) => { mx = Math.max(mx,x); my = Math.max(my,y); });
+  if (p.room.type === 'yotsubashi') my = Math.max(my, 1363); // トイレ参考表示ぶん
+  return {w: mx, d: my};
+}
+
+/* ---------- 描画（2D） ---------- */
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+let view = {s: 1, ox: 40, oy: 40};
+function fit() {
+  const b = roomBounds(pat());
+  const W = cv.width, H = cv.height;
+  view.s = Math.min((W - 60) / b.w, (H - 60) / b.d);
+  view.ox = (W - b.w * view.s) / 2; view.oy = (H - b.d * view.s) / 2;
+}
+const X = v => view.ox + v * view.s, Y = v => view.oy + v * view.s;
+function foot(f) { return (f.rot % 180 === 90) ? {w: f.d, d: f.w} : {w: f.w, d: f.d}; }
+function inPoly(x, y, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) inside = !inside;
+  }
+  return inside;
+}
+function problems(p) {
+  const poly = roomPoly(p); const out = [];
+  const boxes = p.fixtures.map(f => { const s = foot(f); return {f, x0: f.x - s.w/2, y0: f.y - s.d/2, x1: f.x + s.w/2, y1: f.y + s.d/2}; });
+  boxes.forEach(b => {
+    const corners = [[b.x0,b.y0],[b.x1,b.y0],[b.x0,b.y1],[b.x1,b.y1]];
+    if (!corners.every(([x,y]) => inPoly(x, y, poly))) out.push(b.f.id);
+  });
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+    const a = boxes[i], b = boxes[j];
+    if (a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1) { out.push(a.f.id, b.f.id); }
+  }
+  return new Set(out);
+}
+function draw() {
+  const p = pat(), poly = roomPoly(p), bad = problems(p);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  // grid 50cm
+  const b = roomBounds(p);
+  ctx.strokeStyle = '#eee7d8'; ctx.lineWidth = 1; ctx.beginPath();
+  for (let gx = 0; gx <= b.w; gx += 50) { ctx.moveTo(X(gx), Y(0)); ctx.lineTo(X(gx), Y(b.d)); }
+  for (let gy = 0; gy <= b.d; gy += 50) { ctx.moveTo(X(0), Y(gy)); ctx.lineTo(X(b.w), Y(gy)); }
+  ctx.stroke();
+  // floor
+  ctx.beginPath();
+  poly.forEach(([x,y], i) => i ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y)));
+  ctx.closePath();
+  ctx.fillStyle = '#fffef4'; ctx.fill();
+  ctx.strokeStyle = '#3a372f'; ctx.lineWidth = 3; ctx.stroke();
+  // fixed elements (venue preset)
+  if (p.room.type === 'yotsubashi') {
+    YOTSUBASHI_FIXED.forEach(e => {
+      if (e.t === 'pillar') { ctx.fillStyle = '#8d8578'; ctx.fillRect(X(e.x), Y(e.y), e.w*view.s, e.d*view.s); }
+      if (e.t === 'counter') { ctx.fillStyle = '#e7e2d6'; ctx.fillRect(X(e.x), Y(e.y), e.w*view.s, e.d*view.s); ctx.fillStyle = '#8a8378'; ctx.font = `${Math.max(11, 13*view.s)}px sans-serif`; ctx.fillText(e.label, X(e.x)+6, Y(e.y)+20); }
+      if (e.t === 'area') { ctx.strokeStyle = '#c9bfa8'; ctx.setLineDash([6,4]); ctx.strokeRect(X(e.x), Y(e.y), e.w*view.s, e.d*view.s); ctx.setLineDash([]); ctx.fillStyle = '#a39a86'; ctx.font = `${Math.max(11, 13*view.s)}px sans-serif`; ctx.fillText(e.label, X(e.x)+8, Y(e.y + e.d)-10); }
+      if (e.t === 'toilet') { ctx.strokeStyle = '#c9c2b2'; ctx.setLineDash([4,4]); ctx.strokeRect(X(e.x), Y(e.y), e.w*view.s, e.d*view.s); ctx.setLineDash([]); ctx.fillStyle = '#a39a86'; ctx.font = `${Math.max(11, 13*view.s)}px sans-serif`; ctx.fillText(e.label, X(e.x)+8, Y(e.y)+22); }
+      if (e.t === 'curtain') { ctx.strokeStyle = '#b3541e'; ctx.lineWidth = 2; ctx.setLineDash([8,6]); ctx.beginPath(); ctx.moveTo(X(e.x), Y(e.y)); ctx.lineTo(X(e.x), Y(e.y + e.len)); ctx.stroke(); ctx.setLineDash([]); ctx.lineWidth = 1; ctx.fillStyle = '#b3541e'; ctx.font = `${Math.max(11, 13*view.s)}px sans-serif`; ctx.fillText('カーテン', X(e.x)+6, Y(e.y)+20); }
+      if (e.t === 'entrance') { ctx.fillStyle = '#2e7d32'; ctx.fillRect(X(e.x), Y(e.y)-4, e.w*view.s, 8); ctx.font = `bold ${Math.max(12, 15*view.s)}px sans-serif`; ctx.fillText('入口', X(e.x + e.w/2)-14, Y(e.y)-12); }
+    });
+  }
+  if (p.room.type === 'rect' && p.room.entrance) {
+    const e = p.room.entrance;
+    ctx.fillStyle = '#2e7d32'; ctx.fillRect(X(e.pos - e.width/2), Y(p.room.d)-4, e.width*view.s, 8);
+    ctx.font = `bold ${Math.max(12, 15*view.s)}px sans-serif`; ctx.fillText('入口', X(e.pos)-14, Y(p.room.d)-12);
+  }
+  // fixtures
+  p.fixtures.forEach(f => {
+    const s = foot(f), x0 = f.x - s.w/2, y0 = f.y - s.d/2;
+    ctx.fillStyle = f.color; ctx.fillRect(X(x0), Y(y0), s.w*view.s, s.d*view.s);
+    ctx.strokeStyle = bad.has(f.id) ? '#b3261e' : '#44403a'; ctx.lineWidth = (sel && sel.type === 'fixture' && sel.id === f.id) ? 3.5 : 1.5;
+    if (sel && sel.type === 'fixture' && sel.id === f.id) ctx.strokeStyle = '#b3541e';
+    ctx.strokeRect(X(x0), Y(y0), s.w*view.s, s.d*view.s);
+    ctx.fillStyle = '#26241f'; ctx.font = `${Math.max(10, 12.5*view.s)}px sans-serif`; ctx.textAlign = 'center';
+    if (s.w * view.s > 34 && s.d * view.s > 16) ctx.fillText(f.name, X(f.x), Y(f.y) + 4);
+    ctx.textAlign = 'left';
+  });
+  // labels
+  p.labels.forEach(l => {
+    ctx.fillStyle = l.color; ctx.font = `bold ${Math.max(12, 16*view.s)}px sans-serif`;
+    ctx.fillText(l.text, X(l.x), Y(l.y));
+    if (sel && sel.type === 'label' && sel.id === l.id) { const w = ctx.measureText(l.text).width; ctx.strokeStyle = '#b3541e'; ctx.lineWidth = 1.5; ctx.strokeRect(X(l.x)-3, Y(l.y)-17*view.s, w+6, 22*view.s); }
+  });
+  // warn + counts
+  const w = document.getElementById('warn');
+  w.textContent = bad.size ? `注意：${bad.size}台の什器が間取りからはみ出しているか、他の什器と重なっています（赤枠）。` : '';
+  const cnt = {};
+  p.fixtures.forEach(f => cnt[f.kind] = (cnt[f.kind] || 0) + 1);
+  document.getElementById('counts').innerHTML = PALETTE.filter(pl => cnt[pl.kind]).map(pl => {
+    const over = pl.limit && cnt[pl.kind] > pl.limit;
+    return `<span class="${over ? 'over' : ''}">${pl.name}：${cnt[pl.kind]}${pl.limit ? ' / ' + pl.limit : ''}${over ? ' 超過' : ''}</span>`;
+  }).join('<br>') || '什器はまだありません';
+  if (viewMode === '3d' && window.__sync3D) window.__sync3D();
+}
+
+/* ---------- UI ---------- */
+const selEl = document.getElementById('patternSel');
+function refreshPatterns() {
+  selEl.innerHTML = state.patterns.map(p => `<option value="${p.id}" ${p.id === state.active ? 'selected' : ''}>${p.name}</option>`).join('');
+  const p = pat();
+  document.getElementById('roomSel').value = p.room.type;
+  document.getElementById('rectSize').style.display = p.room.type === 'rect' ? '' : 'none';
+  if (p.room.type === 'rect') { document.getElementById('roomW').value = p.room.w; document.getElementById('roomD').value = p.room.d; }
+  fit(); draw(); renderProps();
+}
+selEl.addEventListener('change', () => { state.active = selEl.value; sel = null; save(); refreshPatterns(); });
+document.getElementById('patNew').addEventListener('click', () => {
+  const name = prompt('新しいパターンの名前', '新しい案');
+  if (!name) return;
+  const np = { id: 'p' + Date.now(), name, room: {type:'yotsubashi'}, fixtures: [], labels: [] };
+  state.patterns.push(np); state.active = np.id; sel = null; save(); refreshPatterns();
+});
+document.getElementById('patRename').addEventListener('click', () => {
+  const name = prompt('パターンの名前', pat().name);
+  if (name) { pat().name = name; save(); refreshPatterns(); }
+});
+document.getElementById('patDel').addEventListener('click', () => {
+  if (state.patterns.length <= 1) return alert('最後の1つは削除できません');
+  if (!confirm(`「${pat().name}」を削除しますか？`)) return;
+  state.patterns = state.patterns.filter(p => p.id !== state.active);
+  state.active = state.patterns[0].id; sel = null; save(); refreshPatterns();
+});
+document.getElementById('roomSel').addEventListener('change', e => {
+  const p = pat();
+  if (e.target.value === 'yotsubashi') p.room = {type:'yotsubashi'};
+  else p.room = {type:'rect', w: parseInt(document.getElementById('roomW').value) || 1050, d: parseInt(document.getElementById('roomD').value) || 900, entrance:{pos:645, width:290}};
+  save(); refreshPatterns();
+});
+document.getElementById('roomApply').addEventListener('click', () => {
+  const p = pat(); if (p.room.type !== 'rect') return;
+  p.room.w = parseInt(document.getElementById('roomW').value) || 1050;
+  p.room.d = parseInt(document.getElementById('roomD').value) || 900;
+  save(); refreshPatterns();
+});
+document.getElementById('fitBtn').addEventListener('click', () => { fit(); draw(); });
+document.getElementById('labelBtn').addEventListener('click', () => {
+  const t = prompt('ラベルの文字', 'ゾーン名');
+  if (!t) return;
+  const b = roomBounds(pat());
+  const l = {id: Date.now(), text: t, x: b.w/2 - 40, y: b.d/2, color: '#b3541e'};
+  pat().labels.push(l); sel = {type:'label', id: l.id}; save(); draw(); renderProps();
+});
+
+/* 2D / 3D 切り替え */
+function setView(mode) {
+  if (mode === '3d' && !window.__show3D) { alert('3D表示の読み込みに失敗しました。ネット接続が必要です。'); return; }
+  viewMode = mode;
+  document.getElementById('cvwrap').style.display = mode === '2d' ? '' : 'none';
+  document.getElementById('glwrap').style.display = mode === '3d' ? '' : 'none';
+  document.getElementById('view2dBtn').classList.toggle('primary', mode === '2d');
+  document.getElementById('view3dBtn').classList.toggle('primary', mode === '3d');
+  if (mode === '3d') window.__show3D();
+  else { if (window.__hide3D) window.__hide3D(); draw(); }
+}
+document.getElementById('view2dBtn').addEventListener('click', () => setView('2d'));
+document.getElementById('view3dBtn').addEventListener('click', () => setView('3d'));
+
+/* palette */
+const palList = document.getElementById('palList');
+PALETTE.forEach(pl => {
+  const btn = document.createElement('button');
+  btn.className = 'pal';
+  btn.innerHTML = `${pl.name} <small>${pl.w}×${pl.d}cm・${pl.note}</small>`;
+  btn.addEventListener('click', () => {
+    const b = roomBounds(pat());
+    const f = {id: Date.now() + Math.floor(Math.random()*999), kind: pl.kind, name: pl.name, w: pl.w, d: pl.d, h: pl.h, color: pl.color, x: b.w/2, y: b.d/2, rot: 0};
+    pat().fixtures.push(f); sel = {type:'fixture', id: f.id}; save(); draw(); renderProps();
+  });
+  palList.appendChild(btn);
+});
+
+/* export / import */
+document.getElementById('expBtn').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify(pat(), null, 2)], {type: 'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = pat().name + '.planner.json'; a.click();
+  URL.revokeObjectURL(a.href);
+});
+const impFile = document.getElementById('impFile');
+document.getElementById('impBtn').addEventListener('click', () => impFile.click());
+impFile.addEventListener('change', () => {
+  const file = impFile.files[0]; if (!file) return;
+  file.text().then(txt => {
+    try {
+      const d = JSON.parse(txt);
+      let np;
+      if (d.room && d.room.width) { // POP SPACE形式
+        np = { id: 'p' + Date.now(), name: d.name || '読み込んだ案', room: {type:'rect', w: d.room.width, d: d.room.depth, entrance: {pos: d.room.entrancePosition || 500, width: d.room.entranceWidth || 200}},
+          fixtures: (d.fixtures || []).map((f, i) => ({id: Date.now()+i, kind: 'table', name: f.name, w: f.width, d: f.depth, color: f.color || '#d3b995', x: f.x, y: f.y, rot: f.rotation || 0})), labels: [] };
+      } else if (d.fixtures && d.room) { np = d; np.id = 'p' + Date.now(); }
+      else throw new Error('形式が違います');
+      state.patterns.push(np); state.active = np.id; sel = null; save(); refreshPatterns();
+    } catch(e) { alert('読み込めませんでした：' + e.message); }
+    impFile.value = '';
+  });
+});
+
+/* ---------- 選択・移動（2D） ---------- */
+function toRoom(ev) {
+  const r = cv.getBoundingClientRect();
+  const cx = (ev.clientX - r.left) * (cv.width / r.width), cy = (ev.clientY - r.top) * (cv.height / r.height);
+  return { x: (cx - view.ox) / view.s, y: (cy - view.oy) / view.s };
+}
+let drag = null;
+cv.addEventListener('pointerdown', ev => {
+  const pt = toRoom(ev), p = pat();
+  for (let i = p.fixtures.length - 1; i >= 0; i--) {
+    const f = p.fixtures[i], s = foot(f);
+    if (Math.abs(pt.x - f.x) <= s.w/2 && Math.abs(pt.y - f.y) <= s.d/2) {
+      sel = {type:'fixture', id: f.id}; drag = {dx: pt.x - f.x, dy: pt.y - f.y}; cv.setPointerCapture(ev.pointerId); draw(); renderProps(); return;
+    }
+  }
+  for (let i = p.labels.length - 1; i >= 0; i--) {
+    const l = p.labels[i];
+    if (Math.abs(pt.x - l.x) < 90 && Math.abs(pt.y - l.y) < 22) {
+      sel = {type:'label', id: l.id}; drag = {dx: pt.x - l.x, dy: pt.y - l.y}; cv.setPointerCapture(ev.pointerId); draw(); renderProps(); return;
+    }
+  }
+  sel = null; drag = null; draw(); renderProps();
+});
+cv.addEventListener('pointermove', ev => {
+  if (!drag || !sel) return;
+  const pt = toRoom(ev), p = pat();
+  const snap = document.getElementById('snapChk').checked ? 5 : 1;
+  const nx = Math.round((pt.x - drag.dx) / snap) * snap, ny = Math.round((pt.y - drag.dy) / snap) * snap;
+  if (sel.type === 'fixture') { const f = p.fixtures.find(v => v.id === sel.id); if (f) { f.x = nx; f.y = ny; } }
+  else { const l = p.labels.find(v => v.id === sel.id); if (l) { l.x = nx; l.y = ny; } }
+  draw();
+});
+cv.addEventListener('pointerup', () => { if (drag) { drag = null; save(); renderProps(); } });
+
+/* ---------- プロパティ ---------- */
+const props = document.getElementById('props');
+function renderProps() {
+  const p = pat();
+  if (!sel) { props.textContent = '什器を選ぶと、ここで位置・サイズ・角度を直せます。'; return; }
+  if (sel.type === 'label') {
+    const l = p.labels.find(v => v.id === sel.id); if (!l) { sel = null; return renderProps(); }
+    props.innerHTML = `<b>ラベル</b>「${l.text}」
+      <div class="row">X <input type="number" id="prX" value="${Math.round(l.x)}"> Y <input type="number" id="prY" value="${Math.round(l.y)}">
+      <button id="prDel">削除</button></div>`;
+    const upd = () => { l.x = parseFloat(document.getElementById('prX').value) || 0; l.y = parseFloat(document.getElementById('prY').value) || 0; save(); draw(); };
+    document.getElementById('prX').addEventListener('change', upd);
+    document.getElementById('prY').addEventListener('change', upd);
+    document.getElementById('prDel').addEventListener('click', () => { p.labels = p.labels.filter(v => v.id !== sel.id); sel = null; save(); draw(); renderProps(); });
+    return;
+  }
+  const f = p.fixtures.find(v => v.id === sel.id); if (!f) { sel = null; return renderProps(); }
+  const fh = f.h ?? (palOf(f.kind) ? palOf(f.kind).h : 100);
+  props.innerHTML = `<b>${f.name}</b>（${f.w}×${f.d}×高${fh}cm）
+    <div class="row">中心X <input type="number" id="prX" value="${Math.round(f.x)}"> 中心Y <input type="number" id="prY" value="${Math.round(f.y)}">
+    幅 <input type="number" id="prW" value="${f.w}"> 奥行 <input type="number" id="prD" value="${f.d}"> 高さ <input type="number" id="prH" value="${fh}"></div>
+    <div class="row"><button id="prRot">回転（いま${f.rot}°）</button><button id="prDup">複製</button><button id="prDel">削除</button></div>`;
+  const upd = () => {
+    f.x = parseFloat(document.getElementById('prX').value) || 0; f.y = parseFloat(document.getElementById('prY').value) || 0;
+    f.w = parseFloat(document.getElementById('prW').value) || f.w; f.d = parseFloat(document.getElementById('prD').value) || f.d;
+    f.h = parseFloat(document.getElementById('prH').value) || f.h;
+    save(); draw();
+  };
+  ['prX','prY','prW','prD','prH'].forEach(id => document.getElementById(id).addEventListener('change', upd));
+  document.getElementById('prRot').addEventListener('click', () => { f.rot = (f.rot + 90) % 180; save(); draw(); renderProps(); });
+  document.getElementById('prDup').addEventListener('click', () => { const c = {...f, id: Date.now(), x: f.x + 30, y: f.y + 30}; p.fixtures.push(c); sel = {type:'fixture', id: c.id}; save(); draw(); renderProps(); });
+  document.getElementById('prDel').addEventListener('click', () => { p.fixtures = p.fixtures.filter(v => v.id !== sel.id); sel = null; save(); draw(); renderProps(); });
+}
+
+window.addEventListener('resize', () => { fit(); draw(); });
+refreshPatterns();
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ---------- 3D表示（Three.js） ---------- */
+const wrap = document.getElementById('glwrap');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+wrap.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xf7f4ee);
+const camera = new THREE.PerspectiveCamera(45, 1.5, 1, 30000);
+camera.position.set(900, 1100, 1500);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+scene.add(new THREE.AmbientLight(0xffffff, 0.85));
+const sun = new THREE.DirectionalLight(0xffffff, 0.85);
+sun.position.set(1200, 1800, 800);
+scene.add(sun);
+const dyn = new THREE.Group();
+scene.add(dyn);
+
+let meshes = [];
+let raf = null, lastPat = null;
+
+function makeLabel(text, color, wpx) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+  const g = c.getContext('2d');
+  g.font = 'bold 30px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const tw = Math.min(250, g.measureText(text).width + 18);
+  g.fillStyle = 'rgba(255,255,255,0.85)';
+  if (g.roundRect) { g.beginPath(); g.roundRect((256 - tw) / 2, 8, tw, 48, 9); g.fill(); }
+  else g.fillRect((256 - tw) / 2, 8, tw, 48);
+  g.fillStyle = color || '#26241f';
+  g.fillText(text, 128, 33);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthTest: false }));
+  const w = wpx || 110;
+  sp.scale.set(w, w / 4, 1);
+  return sp;
+}
+
+function buildScene() {
+  while (dyn.children.length) dyn.remove(dyn.children[0]);
+  meshes = [];
+  const p = pat(), poly = roomPoly(p), bad = problems(p), b = roomBounds(p);
+  const isY = p.room.type === 'yotsubashi';
+  const wallH = isY ? 380 : 260;
+  // floor
+  const shape = new THREE.Shape();
+  poly.forEach(([x, y], i) => i ? shape.lineTo(x, y) : shape.moveTo(x, y));
+  shape.closePath();
+  const floorGeo = new THREE.ShapeGeometry(shape);
+  floorGeo.rotateX(Math.PI / 2);
+  dyn.add(new THREE.Mesh(floorGeo, new THREE.MeshLambertMaterial({ color: 0xfffef4, side: THREE.DoubleSide })));
+  // walls（入口の部分は開ける）
+  const wallMat = new THREE.MeshLambertMaterial({ color: 0xcfc7b4, transparent: true, opacity: 0.55 });
+  function wall(x0, z0, x1, z1) {
+    const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz);
+    if (len < 1) return;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(len, wallH, 6), wallMat);
+    m.position.set((x0 + x1) / 2, wallH / 2, (z0 + z1) / 2);
+    m.rotation.y = Math.atan2(-dz, dx);
+    dyn.add(m);
+  }
+  let ent = null;
+  if (isY) ent = { y: 897, x0: 500, x1: 794 };
+  else if (p.room.entrance) ent = { y: p.room.d, x0: p.room.entrance.pos - p.room.entrance.width / 2, x1: p.room.entrance.pos + p.room.entrance.width / 2 };
+  for (let i = 0; i < poly.length; i++) {
+    const [x0, y0] = poly[i], [x1, y1] = poly[(i + 1) % poly.length];
+    if (ent && y0 === ent.y && y1 === ent.y) {
+      const lo = Math.min(x0, x1), hi = Math.max(x0, x1);
+      wall(lo, y0, ent.x0, y0); wall(ent.x1, y0, hi, y0);
+    } else wall(x0, y0, x1, y1);
+  }
+  // fixed elements（四ツ橋）
+  if (isY) {
+    YOTSUBASHI_FIXED.forEach(e => {
+      if (e.t === 'pillar') {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(e.w, 380, e.d), new THREE.MeshLambertMaterial({ color: 0x8d8578 }));
+        m.position.set(e.x + e.w / 2, 190, e.y + e.d / 2); dyn.add(m);
+      }
+      if (e.t === 'counter') {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(e.w, 90, e.d), new THREE.MeshLambertMaterial({ color: 0xe7e2d6 }));
+        m.position.set(e.x + e.w / 2, 45, e.y + e.d / 2); dyn.add(m);
+      }
+      if (e.t === 'area' || e.t === 'toilet') {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(e.w, 4, e.d), new THREE.MeshLambertMaterial({ color: 0xd9d2c0, transparent: true, opacity: 0.6 }));
+        m.position.set(e.x + e.w / 2, 2, e.y + e.d / 2); dyn.add(m);
+        const sp = makeLabel(e.label, '#8a8378', 170); sp.position.set(e.x + e.w / 2, 70, e.y + e.d / 2); dyn.add(sp);
+      }
+      if (e.t === 'curtain') {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(3, 210, e.len), new THREE.MeshLambertMaterial({ color: 0xb3541e, transparent: true, opacity: 0.45 }));
+        m.position.set(e.x, 105, e.y + e.len / 2); dyn.add(m);
+      }
+      if (e.t === 'entrance') {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(e.w, 4, 26), new THREE.MeshLambertMaterial({ color: 0x2e7d32 }));
+        m.position.set(e.x + e.w / 2, 2, e.y - 13); dyn.add(m);
+      }
+    });
+  }
+  // fixtures
+  p.fixtures.forEach(f => {
+    const h = f.h ?? (palOf(f.kind) ? palOf(f.kind).h : 100);
+    const isSel = sel && sel.type === 'fixture' && sel.id === f.id;
+    const mat = new THREE.MeshLambertMaterial({ color: f.color, emissive: isSel ? 0x7a2d08 : 0x000000 });
+    const m = new THREE.Mesh(new THREE.BoxGeometry(f.w, h, f.d), mat);
+    m.position.set(f.x, h / 2, f.y);
+    m.rotation.y = THREE.MathUtils.degToRad(f.rot || 0);
+    m.userData.id = f.id;
+    m.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry), new THREE.LineBasicMaterial({ color: bad.has(f.id) ? 0xb3261e : 0x44403a })));
+    const sp = makeLabel(f.name, '#26241f', 100);
+    sp.position.set(0, h / 2 + 24, 0);
+    m.add(sp);
+    dyn.add(m); meshes.push(m);
+  });
+  // zone labels
+  p.labels.forEach(l => {
+    const sp = makeLabel(l.text, l.color, 180);
+    sp.position.set(l.x, 180, l.y);
+    dyn.add(sp);
+  });
+  if (lastPat !== p.id) {
+    lastPat = p.id;
+    controls.target.set(b.w / 2, 0, b.d / 2);
+    camera.position.set(b.w / 2 + b.w * 0.55, Math.max(b.w, b.d) * 0.95, b.d / 2 + b.d * 0.95);
+  }
+}
+
+function resize() {
+  const w = wrap.clientWidth || 800, h = 560;
+  renderer.setSize(w, h);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+function loop() { raf = requestAnimationFrame(loop); controls.update(); renderer.render(scene, camera); }
+window.__show3D = () => { resize(); buildScene(); if (!raf) loop(); };
+window.__hide3D = () => { if (raf) { cancelAnimationFrame(raf); raf = null; } };
+window.__sync3D = () => { buildScene(); };
+window.addEventListener('resize', () => { if (viewMode === '3d') resize(); });
+
+/* 3D上での選択・移動 */
+const ray = new THREE.Raycaster();
+const ptr = new THREE.Vector2();
+const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+let dragF = null, dragOff = { x: 0, z: 0 };
+function setPtr(ev) {
+  const r = renderer.domElement.getBoundingClientRect();
+  ptr.x = ((ev.clientX - r.left) / r.width) * 2 - 1;
+  ptr.y = -((ev.clientY - r.top) / r.height) * 2 + 1;
+}
+renderer.domElement.addEventListener('pointerdown', ev => {
+  setPtr(ev); ray.setFromCamera(ptr, camera);
+  const hits = ray.intersectObjects(meshes, false);
+  if (hits.length) {
+    const id = hits[0].object.userData.id;
+    sel = { type: 'fixture', id };
+    const f = pat().fixtures.find(v => v.id === id);
+    const pt = new THREE.Vector3();
+    if (f && ray.ray.intersectPlane(floorPlane, pt)) { dragF = f; dragOff = { x: pt.x - f.x, z: pt.z - f.y }; }
+    controls.enabled = false;
+    buildScene(); renderProps();
+  }
+});
+renderer.domElement.addEventListener('pointermove', ev => {
+  if (!dragF) return;
+  setPtr(ev); ray.setFromCamera(ptr, camera);
+  const pt = new THREE.Vector3();
+  if (!ray.ray.intersectPlane(floorPlane, pt)) return;
+  const snap = document.getElementById('snapChk').checked ? 5 : 1;
+  dragF.x = Math.round((pt.x - dragOff.x) / snap) * snap;
+  dragF.y = Math.round((pt.z - dragOff.z) / snap) * snap;
+  const m = meshes.find(v => v.userData.id === dragF.id);
+  if (m) m.position.set(dragF.x, m.position.y, dragF.y);
+});
+window.addEventListener('pointerup', () => {
+  if (dragF) { dragF = null; controls.enabled = true; save(); buildScene(); draw(); renderProps(); }
+});
+</script>
+</body>
+</html>
