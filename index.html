@@ -104,6 +104,7 @@
 </main>
 <div class="hint">
   操作（2D）：什器はドラッグで移動、選んで「回転」で90°回転。プロパティで幅・奥行・高さ・位置を数値でも変えられます。操作（3D）：ドラッグで視点を回転、ホイールで拡大縮小、什器をドラッグすると床の上を移動できます。<br>
+  キーボード：選んだものは Delete / Backspace キーで削除できます（什器・ラベル・配線・入口やカーテンなどの固定要素も対象）。Rキーで90°回転、Escで選択解除です。部屋そのものの輪郭（外壁）は間取りの定義なので消えません。<br>
   「要素・パーツ」から入口・柱・パーティション・コンセント・デスクトップPC・成人男性モデルを自由に置けます（入口は幅も変更可）。「配線を描く」ではクリックで点を打って配線経路を描き、ダブルクリックかもう一度ボタンで確定します。「空間名」は床に大きく表示される名前です。<br>
   通路幅の目安は什器同士の隙間から自動で出します（60cm未満：狭すぎる／60〜90cm：余裕を確認／90cm以上：一人通行の目安／120cm以上：すれ違いの目安）。設計検討用の目安で、安全や法令の保証ではありません。<br>
   パターンはこのブラウザに自動保存されます（端末ごとに別保存）。別の端末で開くときは「JSON書き出し」でファイルにして移してください。POP SPACE形式のJSON（案1・案2）も読み込めます。3D表示にはネット接続（Three.jsの読み込み）が必要です。
@@ -553,6 +554,31 @@ cv.addEventListener('pointerdown', ev => {
   sel = null; drag = null; draw(); renderProps();
 });
 cv.addEventListener('dblclick', () => { if (routeMode) finishRoute(); });
+
+/* キーボード：Delete/Backspaceで削除、Rで90°回転、Escで選択解除 */
+document.addEventListener('keydown', ev => {
+  const t = ev.target;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+  if (ev.key === 'Escape') {
+    if (routeMode) { finishRoute(); return; }
+    if (sel) { sel = null; draw(); renderProps(); }
+    return;
+  }
+  if (!sel) return;
+  if (ev.key === 'Delete' || ev.key === 'Backspace') {
+    ev.preventDefault();
+    const p = pat();
+    if (sel.type === 'fixture') p.fixtures = p.fixtures.filter(v => v.id !== sel.id);
+    else if (sel.type === 'label') p.labels = p.labels.filter(v => v.id !== sel.id);
+    else if (sel.type === 'route') p.routes = (p.routes || []).filter(v => v.id !== sel.id);
+    else if (sel.type === 'fixed') p.fixed = (p.fixed || []).filter(v => v.id !== sel.id);
+    sel = null; save(); draw(); renderProps();
+  }
+  if ((ev.key === 'r' || ev.key === 'R') && sel.type === 'fixture') {
+    const f = pat().fixtures.find(v => v.id === sel.id);
+    if (f) { f.rot = ((f.rot || 0) + 90) % 360; save(); draw(); renderProps(); }
+  }
+});
 cv.addEventListener('pointermove', ev => {
   if (!drag || !sel) return;
   const pt = toRoom(ev), p = pat();
