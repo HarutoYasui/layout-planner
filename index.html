@@ -138,16 +138,17 @@ const palOf = kind => PALETTE.find(p => p.kind === kind);
 /* 四ツ橋SPACE A 実図面（cm、原点=北西内角、x東・y南） */
 const YOTSUBASHI_POLY = [[0,0],[1052,0],[1052,295],[1487,683],[1487,745],[1064,745],[1064,897],[384,897],[384,1173],[0,1173]];
 const YOTSUBASHI_FIXED = [
-  {t:'pillar', x:557, y:0,   w:90,  d:102},   // 北の柱
-  {t:'pillar', x:0,   y:0,   w:28,  d:102},   // 北西の柱
-  {t:'pillar', x:557, y:795, w:90,  d:102},   // 入口西の柱
-  {t:'pillar', x:900, y:795, w:164, d:102},   // 入口東の柱まわり
-  {t:'curtain', x:1064, y:548, len:349},      // 東ウィングのカーテン（点線）
-  {t:'entrance', x:500, y:897, w:294},        // 入口
-  {t:'counter', x:0, y:965, w:356, d:55, label:'CTカウンター'},
-  {t:'area', x:0, y:897, w:384, d:276, label:'キッチン／バックヤード'},
-  {t:'toilet', x:0, y:1173, w:384, d:190, label:'トイレ（区画外）'},
+  {id:'fx1', t:'pillar', x:557, y:0,   w:90,  d:102},   // 北の柱
+  {id:'fx2', t:'pillar', x:0,   y:0,   w:28,  d:102},   // 北西の柱
+  {id:'fx3', t:'pillar', x:557, y:795, w:90,  d:102},   // 入口西の柱
+  {id:'fx4', t:'pillar', x:900, y:795, w:164, d:102},   // 入口東の柱まわり
+  {id:'fx5', t:'curtain', x:1064, y:548, len:349},      // 東ウィングのカーテン（点線）
+  {id:'fx6', t:'entrance', x:500, y:897, w:294},        // 入口
+  {id:'fx7', t:'counter', x:0, y:965, w:356, d:55, label:'CTカウンター'},
+  {id:'fx8', t:'area', x:0, y:897, w:384, d:276, label:'キッチン／バックヤード'},
+  {id:'fx9', t:'toilet', x:0, y:1173, w:384, d:190, label:'トイレ（区画外）'},
 ];
+const defaultFixed = () => JSON.parse(JSON.stringify(YOTSUBASHI_FIXED));
 let uid = 1;
 const F = (kind, x, y, rot=0, w, d) => {
   const p = palOf(kind);
@@ -211,6 +212,8 @@ const pat = () => state.patterns.find(p => p.id === state.active) || state.patte
 function normalizePatterns() {
   state.patterns.forEach(p => {
     if (!Array.isArray(p.routes)) p.routes = [];
+    if (p.room.type === 'yotsubashi' && !Array.isArray(p.fixed)) p.fixed = defaultFixed();
+    if (!Array.isArray(p.fixed)) p.fixed = [];
     (p.labels || []).forEach(l => { if (!l.style) l.style = 'text'; });
     (p.fixtures || []).forEach(f => { if (f.h == null) { const pl = palOf(f.kind); f.h = pl ? pl.h : 100; } });
   });
@@ -241,6 +244,11 @@ function fit() {
 }
 const X = v => view.ox + v * view.s, Y = v => view.oy + v * view.s;
 function foot(f) { return (f.rot % 180 === 90) ? {w: f.d, d: f.w} : {w: f.w, d: f.d}; }
+function fixedRect(e) {
+  if (e.t === 'entrance') return {x0: e.x - 4, y0: e.y - 16, x1: e.x + e.w + 4, y1: e.y + 16};
+  if (e.t === 'curtain') return {x0: e.x - 12, y0: e.y, x1: e.x + 12, y1: e.y + e.len};
+  return {x0: e.x, y0: e.y, x1: e.x + (e.w || 0), y1: e.y + (e.d || 0)};
+}
 function inPoly(x, y, poly) {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -279,7 +287,7 @@ function draw() {
   ctx.strokeStyle = '#3a372f'; ctx.lineWidth = 3; ctx.stroke();
   // fixed elements (venue preset)
   if (p.room.type === 'yotsubashi') {
-    YOTSUBASHI_FIXED.forEach(e => {
+    (p.fixed || []).forEach(e => {
       if (e.t === 'pillar') { ctx.fillStyle = '#8d8578'; ctx.fillRect(X(e.x), Y(e.y), e.w*view.s, e.d*view.s); }
       if (e.t === 'counter') { ctx.fillStyle = '#e7e2d6'; ctx.fillRect(X(e.x), Y(e.y), e.w*view.s, e.d*view.s); ctx.fillStyle = '#8a8378'; ctx.font = `${Math.max(11, 13*view.s)}px sans-serif`; ctx.fillText(e.label, X(e.x)+6, Y(e.y)+20); }
       if (e.t === 'area') { ctx.strokeStyle = '#c9bfa8'; ctx.setLineDash([6,4]); ctx.strokeRect(X(e.x), Y(e.y), e.w*view.s, e.d*view.s); ctx.setLineDash([]); ctx.fillStyle = '#a39a86'; ctx.font = `${Math.max(11, 13*view.s)}px sans-serif`; ctx.fillText(e.label, X(e.x)+8, Y(e.y + e.d)-10); }
@@ -287,6 +295,7 @@ function draw() {
       if (e.t === 'curtain') { ctx.strokeStyle = '#b3541e'; ctx.lineWidth = 2; ctx.setLineDash([8,6]); ctx.beginPath(); ctx.moveTo(X(e.x), Y(e.y)); ctx.lineTo(X(e.x), Y(e.y + e.len)); ctx.stroke(); ctx.setLineDash([]); ctx.lineWidth = 1; ctx.fillStyle = '#b3541e'; ctx.font = `${Math.max(11, 13*view.s)}px sans-serif`; ctx.fillText('カーテン', X(e.x)+6, Y(e.y)+20); }
       if (e.t === 'entrance') { ctx.fillStyle = '#2e7d32'; ctx.fillRect(X(e.x), Y(e.y)-4, e.w*view.s, 8); ctx.font = `bold ${Math.max(12, 15*view.s)}px sans-serif`; ctx.fillText('入口', X(e.x + e.w/2)-14, Y(e.y)-12); }
     });
+    if (sel && sel.type === 'fixed') { const se = (p.fixed || []).find(v => v.id === sel.id); if (se) { const r = fixedRect(se); ctx.strokeStyle = '#b3541e'; ctx.lineWidth = 3; ctx.strokeRect(X(r.x0), Y(r.y0), (r.x1 - r.x0) * view.s, (r.y1 - r.y0) * view.s); } }
   }
   if (p.room.type === 'rect' && p.room.entrance) {
     const e = p.room.entrance;
@@ -368,6 +377,7 @@ function draw() {
 /* ---------- UI ---------- */
 const selEl = document.getElementById('patternSel');
 function refreshPatterns() {
+  normalizePatterns();
   selEl.innerHTML = state.patterns.map(p => `<option value="${p.id}" ${p.id === state.active ? 'selected' : ''}>${p.name}</option>`).join('');
   const p = pat();
   document.getElementById('roomSel').value = p.room.type;
@@ -531,6 +541,12 @@ cv.addEventListener('pointerdown', ev => {
       sel = {type:'label', id: l.id}; drag = {dx: pt.x - l.x, dy: pt.y - l.y}; cv.setPointerCapture(ev.pointerId); draw(); renderProps(); return;
     }
   }
+  for (let i = (p.fixed || []).length - 1; i >= 0; i--) {
+    const e = p.fixed[i], r = fixedRect(e);
+    if (pt.x >= r.x0 && pt.x <= r.x1 && pt.y >= r.y0 && pt.y <= r.y1) {
+      sel = {type:'fixed', id: e.id}; drag = {dx: pt.x - e.x, dy: pt.y - e.y}; cv.setPointerCapture(ev.pointerId); draw(); renderProps(); return;
+    }
+  }
   for (const r of (p.routes || [])) {
     if (nearRoute(pt, r)) { sel = {type:'route', id: r.id}; draw(); renderProps(); return; }
   }
@@ -543,6 +559,7 @@ cv.addEventListener('pointermove', ev => {
   const snap = document.getElementById('snapChk').checked ? 5 : 1;
   const nx = Math.round((pt.x - drag.dx) / snap) * snap, ny = Math.round((pt.y - drag.dy) / snap) * snap;
   if (sel.type === 'fixture') { const f = p.fixtures.find(v => v.id === sel.id); if (f) { f.x = nx; f.y = ny; } }
+  else if (sel.type === 'fixed') { const e = (p.fixed || []).find(v => v.id === sel.id); if (e) { e.x = nx; e.y = ny; } }
   else { const l = p.labels.find(v => v.id === sel.id); if (l) { l.x = nx; l.y = ny; } }
   draw();
 });
@@ -571,6 +588,29 @@ function renderProps() {
     props.innerHTML = `<b>配線経路</b>（${r.points.length}点）
       <div class="row"><button id="prDel">削除</button></div>`;
     document.getElementById('prDel').addEventListener('click', () => { p.routes = p.routes.filter(v => v.id !== sel.id); sel = null; save(); draw(); renderProps(); });
+    return;
+  }
+  if (sel.type === 'fixed') {
+    const e = (p.fixed || []).find(v => v.id === sel.id); if (!e) { sel = null; return renderProps(); }
+    const names = {pillar: '柱', curtain: 'カーテン', entrance: '入口', counter: 'CTカウンター', area: 'キッチン／バックヤード', toilet: 'トイレ（区画外）'};
+    let sizeRow = '';
+    if (e.t === 'entrance') sizeRow = `幅 <input type="number" id="prW" value="${e.w}">`;
+    else if (e.t === 'curtain') sizeRow = `長さ <input type="number" id="prLen" value="${e.len}">`;
+    else sizeRow = `幅 <input type="number" id="prW" value="${e.w}"> 奥行 <input type="number" id="prD" value="${e.d}">`;
+    props.innerHTML = `<b>${names[e.t] || e.t}</b>（会場の固定要素・図面上で移動できます）
+      <div class="row">X <input type="number" id="prX" value="${Math.round(e.x)}"> Y <input type="number" id="prY" value="${Math.round(e.y)}"> ${sizeRow}</div>
+      <div class="row"><button id="prDel">削除</button><button id="prReset">固定要素を初期位置に戻す</button></div>`;
+    const gv = id => { const el = document.getElementById(id); return el ? parseFloat(el.value) : null; };
+    const upd = () => {
+      const nx = gv('prX'), ny = gv('prY'); if (nx != null && !isNaN(nx)) e.x = nx; if (ny != null && !isNaN(ny)) e.y = ny;
+      const nw = gv('prW'); if (nw != null && !isNaN(nw)) e.w = nw;
+      const nd = gv('prD'); if (nd != null && !isNaN(nd)) e.d = nd;
+      const nl = gv('prLen'); if (nl != null && !isNaN(nl)) e.len = nl;
+      save(); draw();
+    };
+    ['prX','prY','prW','prD','prLen'].forEach(id => { const el = document.getElementById(id); if (el) el.addEventListener('change', upd); });
+    document.getElementById('prDel').addEventListener('click', () => { p.fixed = p.fixed.filter(v => v.id !== sel.id); sel = null; save(); draw(); renderProps(); });
+    document.getElementById('prReset').addEventListener('click', () => { p.fixed = defaultFixed(); sel = null; save(); draw(); renderProps(); });
     return;
   }
   const f = p.fixtures.find(v => v.id === sel.id); if (!f) { sel = null; return renderProps(); }
@@ -617,7 +657,9 @@ const dyn = new THREE.Group();
 scene.add(dyn);
 
 let meshes = [];
+let fixedMeshes = [];
 let raf = null, lastPat = null;
+function regFixed(mesh, e) { mesh.userData.fid = e.id; fixedMeshes.push(mesh); return mesh; }
 
 function makeLabel(text, color, wpx) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 64;
@@ -637,7 +679,7 @@ function makeLabel(text, color, wpx) {
 
 function buildScene() {
   while (dyn.children.length) dyn.remove(dyn.children[0]);
-  meshes = [];
+  meshes = []; fixedMeshes = [];
   const p = pat(), poly = roomPoly(p), bad = problems(p), b = roomBounds(p);
   const isY = p.room.type === 'yotsubashi';
   const wallH = isY ? 380 : 260;
@@ -659,7 +701,7 @@ function buildScene() {
     dyn.add(m);
   }
   let ent = null;
-  if (isY) ent = { y: 897, x0: 500, x1: 794 };
+  if (isY) { const fe = (p.fixed || []).find(e => e.t === 'entrance'); ent = fe ? { y: fe.y, x0: fe.x, x1: fe.x + fe.w } : { y: 897, x0: 500, x1: 794 }; }
   else if (p.room.entrance) ent = { y: p.room.d, x0: p.room.entrance.pos - p.room.entrance.width / 2, x1: p.room.entrance.pos + p.room.entrance.width / 2 };
   for (let i = 0; i < poly.length; i++) {
     const [x0, y0] = poly[i], [x1, y1] = poly[(i + 1) % poly.length];
@@ -670,27 +712,27 @@ function buildScene() {
   }
   // fixed elements（四ツ橋）
   if (isY) {
-    YOTSUBASHI_FIXED.forEach(e => {
+    (p.fixed || []).forEach(e => {
       if (e.t === 'pillar') {
         const m = new THREE.Mesh(new THREE.BoxGeometry(e.w, 380, e.d), new THREE.MeshLambertMaterial({ color: 0x8d8578 }));
-        m.position.set(e.x + e.w / 2, 190, e.y + e.d / 2); dyn.add(m);
+        m.position.set(e.x + e.w / 2, 190, e.y + e.d / 2); dyn.add(regFixed(m, e));
       }
       if (e.t === 'counter') {
         const m = new THREE.Mesh(new THREE.BoxGeometry(e.w, 90, e.d), new THREE.MeshLambertMaterial({ color: 0xe7e2d6 }));
-        m.position.set(e.x + e.w / 2, 45, e.y + e.d / 2); dyn.add(m);
+        m.position.set(e.x + e.w / 2, 45, e.y + e.d / 2); dyn.add(regFixed(m, e));
       }
       if (e.t === 'area' || e.t === 'toilet') {
         const m = new THREE.Mesh(new THREE.BoxGeometry(e.w, 4, e.d), new THREE.MeshLambertMaterial({ color: 0xd9d2c0, transparent: true, opacity: 0.6 }));
-        m.position.set(e.x + e.w / 2, 2, e.y + e.d / 2); dyn.add(m);
+        m.position.set(e.x + e.w / 2, 2, e.y + e.d / 2); dyn.add(regFixed(m, e));
         const sp = makeLabel(e.label, '#8a8378', 170); sp.position.set(e.x + e.w / 2, 70, e.y + e.d / 2); dyn.add(sp);
       }
       if (e.t === 'curtain') {
         const m = new THREE.Mesh(new THREE.BoxGeometry(3, 210, e.len), new THREE.MeshLambertMaterial({ color: 0xb3541e, transparent: true, opacity: 0.45 }));
-        m.position.set(e.x, 105, e.y + e.len / 2); dyn.add(m);
+        m.position.set(e.x, 105, e.y + e.len / 2); dyn.add(regFixed(m, e));
       }
       if (e.t === 'entrance') {
         const m = new THREE.Mesh(new THREE.BoxGeometry(e.w, 4, 26), new THREE.MeshLambertMaterial({ color: 0x2e7d32 }));
-        m.position.set(e.x + e.w / 2, 2, e.y - 13); dyn.add(m);
+        m.position.set(e.x + e.w / 2, 2, e.y - 13); dyn.add(regFixed(m, e));
       }
     });
   }
@@ -713,6 +755,7 @@ function buildScene() {
     m.add(sp);
     dyn.add(m); meshes.push(m);
   });
+  if (sel && sel.type === 'fixed') { const fm = fixedMeshes.find(v => v.userData.fid === sel.id); if (fm && fm.material.emissive) fm.material.emissive.setHex(0x7a2d08); }
   // routes（配線経路）
   (p.routes || []).forEach(r => {
     const pts = r.points.map(([x, y]) => new THREE.Vector3(x, 6, y));
@@ -760,6 +803,7 @@ const ray = new THREE.Raycaster();
 const ptr = new THREE.Vector2();
 const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 let dragF = null, dragOff = { x: 0, z: 0 };
+let dragE = null, dragOffE = { x: 0, z: 0 }, dragEMesh = null, dragEStart = null, dragPtStart = null;
 function setPtr(ev) {
   const r = renderer.domElement.getBoundingClientRect();
   ptr.x = ((ev.clientX - r.left) / r.width) * 2 - 1;
@@ -767,18 +811,37 @@ function setPtr(ev) {
 }
 renderer.domElement.addEventListener('pointerdown', ev => {
   setPtr(ev); ray.setFromCamera(ptr, camera);
-  const hits = ray.intersectObjects(meshes, false);
+  const hits = ray.intersectObjects([...meshes, ...fixedMeshes], false);
   if (hits.length) {
-    const id = hits[0].object.userData.id;
-    sel = { type: 'fixture', id };
-    const f = pat().fixtures.find(v => v.id === id);
-    const pt = new THREE.Vector3();
-    if (f && ray.ray.intersectPlane(floorPlane, pt)) { dragF = f; dragOff = { x: pt.x - f.x, z: pt.z - f.y }; }
+    const o = hits[0].object, pt = new THREE.Vector3();
+    const hasPt = !!ray.ray.intersectPlane(floorPlane, pt);
+    if (o.userData.fid) {
+      sel = { type: 'fixed', id: o.userData.fid };
+      const e = (pat().fixed || []).find(v => v.id === o.userData.fid);
+      if (e && hasPt) { dragE = e; dragOffE = { x: pt.x - e.x, z: pt.z - e.y }; dragPtStart = pt.clone(); }
+    } else {
+      sel = { type: 'fixture', id: o.userData.id };
+      const f = pat().fixtures.find(v => v.id === o.userData.id);
+      if (f && hasPt) { dragF = f; dragOff = { x: pt.x - f.x, z: pt.z - f.y }; }
+    }
     controls.enabled = false;
     buildScene(); renderProps();
+    if (dragE) { dragEMesh = fixedMeshes.find(v => v.userData.fid === dragE.id) || null; if (dragEMesh) dragEStart = dragEMesh.position.clone(); }
   }
 });
 renderer.domElement.addEventListener('pointermove', ev => {
+  if (dragE && dragEMesh && dragEStart && dragPtStart) {
+    setPtr(ev); ray.setFromCamera(ptr, camera);
+    const pt = new THREE.Vector3();
+    if (ray.ray.intersectPlane(floorPlane, pt)) {
+      dragEMesh.position.x = dragEStart.x + (pt.x - dragPtStart.x);
+      dragEMesh.position.z = dragEStart.z + (pt.z - dragPtStart.z);
+      const snap = document.getElementById('snapChk').checked ? 5 : 1;
+      dragE.x = Math.round((pt.x - dragOffE.x) / snap) * snap;
+      dragE.y = Math.round((pt.z - dragOffE.z) / snap) * snap;
+    }
+    return;
+  }
   if (!dragF) return;
   setPtr(ev); ray.setFromCamera(ptr, camera);
   const pt = new THREE.Vector3();
@@ -790,7 +853,7 @@ renderer.domElement.addEventListener('pointermove', ev => {
   if (m) m.position.set(dragF.x, m.position.y, dragF.y);
 });
 window.addEventListener('pointerup', () => {
-  if (dragF) { dragF = null; controls.enabled = true; save(); buildScene(); draw(); renderProps(); }
+  if (dragF || dragE) { dragF = null; dragE = null; dragEMesh = null; dragEStart = null; dragPtStart = null; controls.enabled = true; save(); buildScene(); draw(); renderProps(); }
 });
 </script>
 </body>
